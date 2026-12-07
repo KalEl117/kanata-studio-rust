@@ -11,6 +11,54 @@ Qt-Quick-App und einem Omarchy-Plugin. Die Mini-Tastatur im Bar-Popup unterstüt
 Tastenbearbeitung, Tippen/Halten, Kanata-Code, Rückgängig und Speichern.
 Der vollständige Editor bietet zusätzlich Makros und einen 30-Sekunden-Test.
 
+## Auf einem neuen Omarchy-Rechner installieren
+
+Für einen aktuellen Omarchy-Rechner mit Omarchy-Shell (x86_64) im Terminal:
+
+```sh
+curl -fL https://raw.githubusercontent.com/KalEl117/kanata-studio-rust/main/install.py -o install.py
+python3 install.py --setup-kanata
+```
+
+Den Installer als normalen Benutzer starten, **ohne `sudo` davor**.
+GitHub-Konto, Rust, Compiler oder Klonen des Projekts sind nicht nötig.
+Internet wird für die Downloads und gegebenenfalls das AUR-Paket benötigt.
+
+Der Installer lädt App und Bar-Plugin aus demselben stabilen Release, prüft die
+Prüfsummen und installiert beides für deinen Benutzer. Das Plugin wird in der
+Shell neu eingelesen, rechts in der Bar aktiviert und die Shell neu gestartet.
+Fehlt Kanata, wird das fertige Paket `kanata-bin` über
+`omarchy pkg aur add kanata-bin` installiert. Danach prüft der Installer die
+Geräteberechtigungen und führt nur die fehlenden Einrichtungsschritte aus
+(Gruppen, `uinput`-Modul und udev-Regel). Diese Systemschritte benötigen `sudo`
+und können nach deinem Passwort fragen. Bereits installiertes Kanata wird
+beibehalten; persönliche Belegungen werden nicht vom anderen Rechner kopiert.
+
+Anschließend öffnet sich Kanata Studio:
+
+1. **Neue Konfiguration anlegen** wählen, falls noch keine vorhanden ist.
+   Die Datei enthält die Tasten der erkannten Tastatur mit normaler Funktion.
+   Alternativ eine vorhandene `.kbd`-Datei öffnen.
+2. **Kanata einrichten …** öffnen und **kanata.service anlegen** wählen,
+   falls der Benutzerdienst fehlt. Ein vorhandener Dienst wird nicht ersetzt.
+3. Falls auf neue Gruppenberechtigungen hingewiesen wird, einmal ab- und wieder
+   anmelden. Der angelegte Dienst startet bei der nächsten Anmeldung.
+
+Studio lässt sich danach über den App-Launcher oder das Tastatursymbol in der
+Bar öffnen. Tasten lassen sich nun bearbeiten, prüfen, speichern und testen.
+Eine bestehende Konfiguration muss vom Benutzerdienst verwendet werden, damit
+Speichern und Testen möglich sind.
+
+```sh
+python3 install.py --setup-kanata --check-only  # Nur Downloads und Plugin prüfen
+python3 install.py --setup-kanata --no-launch  # Einrichten, App später öffnen
+python3 install.py                            # App und Plugin aktualisieren
+```
+
+Ohne `--setup-kanata` verändert der Installer keine Geräteberechtigungen und
+installiert Kanata nicht. Ältere Omarchy-Installationen ohne Omarchy-Shell können
+mit `--app-only` nur die eigenständige App installieren.
+
 ## Unter Linux installieren
 
 Die eigenständige App benötigt weder Omarchy noch Hyprland und kann unter
@@ -51,8 +99,9 @@ davon bitte weder verwenden noch weitergeben. Siehe [LICENSING.md](LICENSING.md)
 
 ### Was zusätzlich für Kanata nötig ist
 
-Die App und das Plugin installieren Kanata nicht und übertragen keine
-persönliche Tastaturbelegung. Zum Prüfen, Speichern und Live-Testen benötigt die
+Die App und das Plugin selbst installieren Kanata nicht. Auf Omarchy übernimmt
+der Installer dies mit `--setup-kanata` wie oben beschrieben. Eine persönliche
+Tastaturbelegung wird nicht übertragen. Zum Prüfen, Speichern und Live-Testen benötigt die
 App Kanata sowie einen **systemd-Benutzerdienst `kanata.service`**, der die
 geöffnete Konfiguration verwendet. Ein ausschließlich systemweiter Kanata-Dienst
 genügt nicht.

@@ -42,6 +42,10 @@ matching plugin automatically on Omarchy. Kanata and a configured
 
 ## Build and check
 
+Installing on another Omarchy computer does not require a build. Follow the
+[Omarchy first-time setup](../README.md#install-on-a-new-omarchy-computer) to
+install the app, plugin, and, if needed, Kanata and its device permissions.
+
 From the repository root:
 
 ```sh

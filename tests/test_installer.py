@@ -2,9 +2,11 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import sys
 import tarfile
+import shutil
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -92,11 +94,11 @@ class InstallerTests(unittest.TestCase):
             fetch.assert_not_called()
 
     def test_preflight_needs_no_gh_and_accepts_older_glibc(self):
-        with patch.object(installer.platform, "system", return_value="Linux"), patch.object(installer.platform, "machine", return_value="x86_64"), patch.object(installer.platform, "libc_ver", return_value=("glibc", "2.35")), patch.object(installer.shutil, "which", return_value=None):
+        with patch.object(installer.platform, "system", return_value="Linux"), patch.object(installer.platform, "machine", return_value="x86_64"), patch.object(installer.platform, "libc_ver", return_value=("glibc", "2.35")), patch.object(installer.os, "geteuid", return_value=1000), patch.object(installer.shutil, "which", return_value=None):
             installer.preflight()
 
     def main_calls(self, arguments):
-        with patch.object(sys, "argv", ["install.py"] + arguments), patch.object(installer, "preflight"), patch.object(installer.shutil, "which", return_value="/fake/tool"), patch.object(installer, "download", return_value=(Path("/fixture/app"), None if "--app-only" in arguments else Path("/fixture/plugin"))), patch.object(installer, "run") as run:
+        with patch.object(sys, "argv", ["install.py"] + arguments), patch.object(installer, "preflight"), patch.object(installer.shutil, "which", return_value="/fake/tool"), patch.object(installer, "download", return_value=(Path("/fixture/app"), None if "--app-only" in arguments else Path("/fixture/plugin"))), patch.object(installer, "wait_for_plugin"), patch.object(installer, "run") as run:
             installer.main()
             return [call.args[0] for call in run.call_args_list]
 
@@ -104,7 +106,9 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(self.main_calls([]), [
             ["omarchy", "plugin", "validate", "/fixture/plugin"],
             [sys.executable, "/fixture/app/install.py"],
-            [sys.executable, "/fixture/plugin/install.py", "--enable"],
+            [sys.executable, "/fixture/plugin/install.py"],
+            ["omarchy-shell", "shell", "rescanPlugins"],
+            ["omarchy", "plugin", "enable", "zoltan.kanata-studio", "--section", "right"],
             ["omarchy", "restart", "shell"],
         ])
 
@@ -123,6 +127,129 @@ class InstallerTests(unittest.TestCase):
             installer.main()
             self.assertFalse(download.call_args.args[1])
             run.assert_called_once_with([sys.executable, "/fixture/app/install.py"])
+
+    def test_setup_requires_terminal_before_downloading(self):
+        with patch.object(sys, "argv", ["install.py", "--setup-kanata"]), \
+             patch.object(installer, "preflight"), \
+             patch.object(installer.shutil, "which", return_value="/fake/tool"), \
+             patch.object(sys.stdin, "isatty", return_value=False), \
+             patch.object(installer, "download") as download:
+            with self.assertRaises(SystemExit):
+                installer.main()
+            download.assert_not_called()
+
+    def test_setup_check_only_never_changes_system_or_opens_app(self):
+        with patch.object(installer, "setup_kanata") as setup, \
+             patch.object(installer.subprocess, "Popen") as launch:
+            self.main_calls(["--check-only", "--setup-kanata"])
+            setup.assert_not_called()
+            launch.assert_not_called()
+
+    def test_missing_omarchy_shell_fails_before_download(self):
+        with patch.object(sys, "argv", ["install.py"]), \
+             patch.object(installer, "preflight"), \
+             patch.object(installer.shutil, "which", side_effect=lambda name: "/fake/omarchy" if name == "omarchy" else None), \
+             patch.object(installer, "download") as download:
+            with self.assertRaises(SystemExit):
+                installer.main()
+            download.assert_not_called()
+
+    def test_setup_ready_machine_does_not_install_packages_or_run_sudo(self):
+        with patch.object(installer, "kanata_binary", return_value="/usr/bin/kanata"), \
+             patch.object(installer, "setup_status", return_value={"ready": True, "relogin": False, "commands": []}), \
+             patch.object(installer, "run") as run, \
+             patch.object(installer.subprocess, "run") as process:
+            self.assertFalse(installer.setup_kanata(Path("/fixture/helper")))
+            run.assert_not_called()
+            process.assert_not_called()
+
+    def test_failed_kanata_install_does_not_change_permissions(self):
+        with patch.object(installer, "kanata_binary", return_value=None), \
+             patch.object(installer, "run"), patch.object(installer, "setup_status") as status:
+            with self.assertRaisesRegex(RuntimeError, "nicht ausführbar"):
+                installer.setup_kanata(Path("/fixture/helper"))
+            status.assert_not_called()
+
+    def test_installer_refuses_root(self):
+        with patch.object(installer.os, "geteuid", return_value=0):
+            with self.assertRaisesRegex(SystemExit, "ohne sudo"):
+                installer.preflight()
+
+    def test_fresh_omarchy_install_with_real_bundle_installers(self):
+        """Drive both installers with a clean HOME and fake system commands; no host writes."""
+        root = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            home = folder / "home"
+            home.mkdir()
+            bindir = folder / "bin"
+            bindir.mkdir()
+            app = folder / "app"
+            (app / "bin").mkdir(parents=True)
+            plugin = folder / "plugin"
+            plugin.mkdir()
+            shutil.copy2(root / "tools/install.py", app / "install.py")
+            shutil.copy2(root / "tools/install-plugin.py", plugin / "install.py")
+            (app / "manifest.json").write_text(json.dumps({"architecture": installer.platform.machine(), "minimumGlibc": "2.0"}))
+            (app / "launch.sh").write_text("#!/bin/sh\nexit 0\n")
+            (plugin / "manifest.json").write_text(json.dumps({"id": "zoltan.kanata-studio"}))
+            script = '''#!{python}
+import json, os, pathlib, sys
+root = pathlib.Path(os.environ["FIXTURE_ROOT"])
+name = pathlib.Path(sys.argv[0]).name
+args = sys.argv[1:]
+with (root / "calls").open("a") as log:
+    log.write(json.dumps([name] + args) + "\\n")
+if name == "omarchy" and args[:3] == ["pkg", "aur", "add"]:
+    binary = root / "bin/kanata"
+    binary.write_text("#!/bin/sh\\nexit 0\\n")
+    binary.chmod(0o755)
+elif name == "omarchy" and args[:2] == ["plugin", "enable"]:
+    assert (root / "rescanned").exists(), "must rescan before enabling a new plugin"
+    assert (root / "home/.config/omarchy/plugins/zoltan.kanata-studio/manifest.json").exists()
+elif name == "omarchy" and args[:2] == ["plugin", "list"]:
+    # First query races with discovery; a later query must see the plugin.
+    seen = (root / "queried").exists()
+    (root / "queried").touch()
+    print(json.dumps([{{"id": "zoltan.kanata-studio"}}] if seen else []))
+elif name == "omarchy-shell":
+    (root / "rescanned").touch()
+elif name == "sudo":
+    (root / "permissions").touch()
+elif name == "kanata-studio-helper":
+    assert json.load(sys.stdin)["op"] == "kanataSetup"
+    configured = (root / "permissions").exists()
+    print(json.dumps({{"ok": True, "ready": False, "relogin": True,
+                      "commands": [] if configured else ["sudo true"]}}))
+'''.format(python=sys.executable)
+            for path in [bindir / "omarchy", bindir / "omarchy-shell", bindir / "sudo", app / "bin/kanata-studio-helper"]:
+                path.write_text(script)
+                path.chmod(0o755)
+            # Existing user configuration must survive, even on the first Studio install.
+            config = home / ".config/kanata/kanata.kbd"
+            config.parent.mkdir(parents=True)
+            config.write_text(";; personal keymap\n")
+            environment = {"HOME": str(home), "PATH": str(bindir) + ":/usr/bin:/bin",
+                           "XDG_CONFIG_HOME": str(home / ".config"),
+                           "XDG_STATE_HOME": str(home / ".local/state"), "FIXTURE_ROOT": str(folder)}
+            with patch.dict(os.environ, environment), \
+                 patch.object(installer.os, "geteuid", return_value=1000), \
+                 patch.object(sys, "argv", ["install.py", "--setup-kanata", "--no-launch"]), \
+                 patch.object(sys.stdin, "isatty", return_value=True), \
+                 patch.object(installer, "download", return_value=(app, plugin)), \
+                 patch.object(installer.subprocess, "Popen", wraps=installer.subprocess.Popen) as process:
+                installer.main()
+                # Every spawned process was waited on; the app was not launched.
+                self.assertTrue(all(call.kwargs.get("start_new_session") is not True for call in process.call_args_list))
+            calls = [json.loads(line) for line in (folder / "calls").read_text().splitlines()]
+            self.assertIn(["omarchy", "pkg", "aur", "add", "kanata-bin"], calls)
+            self.assertIn(["sudo", "true"], calls)
+            self.assertIn(["omarchy", "restart", "shell"], calls)
+            self.assertEqual(calls.count(["omarchy", "plugin", "list", "--json"]), 2)
+            self.assertTrue((home / ".local/bin/kanata-studio-rust").is_symlink())
+            self.assertTrue((home / ".local/share/applications/kanata-studio-rust.desktop").is_file())
+            self.assertEqual(config.read_text(), ";; personal keymap\n")
+            self.assertFalse((home / ".config/systemd/user/kanata.service").exists())
 
 
 

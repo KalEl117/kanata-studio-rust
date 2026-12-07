@@ -40,6 +40,10 @@ Makro-Dialoge und den 30-Sekunden-Test verfügbar.
 
 ## Bauen und prüfen
 
+Für die Installation auf einem anderen Omarchy-Rechner ist kein Build nötig:
+Die [Omarchy-Ersteinrichtung](../README.de.md#auf-einem-neuen-omarchy-rechner-installieren)
+installiert App, Plugin und bei Bedarf Kanata samt Geräteberechtigungen.
+
 Im Verzeichnis `rust-studio`:
 
 ```sh

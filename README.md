@@ -11,6 +11,52 @@ Qt Quick desktop app, and an optional Omarchy plugin. The bar popup provides a
 compact keyboard editor with tap/hold actions, Kanata expressions, undo, and
 saving. The full editor also includes macros and a 30-second test mode.
 
+## Install on a new Omarchy computer
+
+On a current x86_64 Omarchy computer with the Omarchy shell, open a terminal:
+
+```sh
+curl -fL https://raw.githubusercontent.com/KalEl117/kanata-studio-rust/main/install.py -o install.py
+python3 install.py --setup-kanata
+```
+
+Run as your regular user, **without prefixing the installer with `sudo`**.
+No GitHub account, Rust, compiler, or project checkout is needed. Internet is
+required for the downloads and, if needed, the AUR package.
+
+The installer downloads the app and bar plugin from the same stable release,
+verifies their checksums, and installs both for your user. It rescans the shell's
+plugins, enables the widget on the right, and restarts the shell. If Kanata is
+missing, it installs the prebuilt `kanata-bin` package using
+`omarchy pkg aur add kanata-bin`. It then checks device access and runs only the
+missing setup steps (groups, the `uinput` module, and a udev rule). These system
+steps require `sudo` and may ask for your password. An existing Kanata installation
+is kept; personal keymaps are not copied from another computer.
+
+Kanata Studio then opens:
+
+1. Choose **Create new configuration** if none exists. The new file contains
+   the detected keyboard's keys with their normal functions. Alternatively,
+   open an existing `.kbd` file.
+2. Open **Set up Kanata …** and choose **Create kanata.service** if the user
+   service is missing. An existing service is never replaced.
+3. If prompted about group permissions, log out and back in once. The service
+   you created starts at the next login.
+
+Afterwards, open Studio from the app launcher or the keyboard widget in the bar.
+You can edit, validate, save, and test keys. An existing configuration must be
+used by the user service for saving and testing to work.
+
+```sh
+python3 install.py --setup-kanata --check-only  # Verify downloads and plugin only
+python3 install.py --setup-kanata --no-launch  # Set up, open the app later
+python3 install.py                            # Update the app and plugin
+```
+
+Without `--setup-kanata`, the installer does not change device permissions or
+install Kanata. Older Omarchy installations without the Omarchy shell can use
+`--app-only` to install the standalone app.
+
 ## Install on Linux
 
 The standalone app runs on Wayland or X11 and does not require Omarchy or
@@ -50,7 +96,8 @@ or redistribute copies of them. See [LICENSING.md](LICENSING.md).
 
 ### Set up Kanata separately
 
-The app and plugin do not install Kanata or transfer your personal keymap. To
+The app and plugin themselves do not install Kanata. On Omarchy, the installer's
+`--setup-kanata` option handles this as described above. Personal keymaps are not transferred. To
 validate, save, and live-test configurations, you need Kanata and a **systemd user
 service named `kanata.service`** that uses the configuration file you open in the
 editor. A system-wide Kanata service alone is not supported.
