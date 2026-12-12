@@ -52,7 +52,7 @@ application archive, replace the matching files in `lib/`, `plugins/`, and/or
 `qml/` with ABI-compatible rebuilt versions, then run `./launch.sh`. `qt.conf`
 and the launcher select those directories. No signing key or authorization from
 this project is required. If you change the Qt ABI, rebuild the application
-using the source and instructions in README.md, against your Qt installation.
+using the source and instructions in [the build guide](docs/development.md), against your Qt installation.
 The release's `manifest.json` records the project commit and Qt version.
 
 On other build hosts, `./package.sh --development` creates a private test bundle

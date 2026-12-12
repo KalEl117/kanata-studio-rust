@@ -36,7 +36,7 @@ version 1, and serializes requests. Errors and timeouts are displayed.
 
 ## Install
 
-The [main download installer](../README.md#quick-installation) installs the
+The [main download installer](../README.md#install-on-a-new-omarchy-computer) installs the
 matching plugin automatically on Omarchy. Kanata and a configured
 `kanata.service` user service are required for validation and saving.
 
